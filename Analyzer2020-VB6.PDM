@@ -1,0 +1,115 @@
+[Root]
+Most Recent Package=Standard Setup Package 1
+
+
+[Package|Standard Setup Package 1|Root]
+SubWizProgID=PDWizard.SetupPkgSubWiz
+BuildFolder=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\Package
+
+[Package|Standard Setup Package 1|Configure DAO ISAMs]
+Applicable=No
+
+[Package|Standard Setup Package 1|Configure DAO ODBC]
+JetWorkspace=
+ODBCDirect=
+
+[Package|Standard Setup Package 1|Files Found]
+
+[Package|Standard Setup Package 1|Files Released]
+
+[Package|Standard Setup Package 1|Missing Dependency Information]
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\cwui.ocx=
+
+[Package|Standard Setup Package 1|Out-of-Date Dependency Information]
+
+[Package|Standard Setup Package 1|Files Added]
+\\tsclient\c\in_out\software\analyzer_dc-2020_vb6\tmc.port=
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_COM4.port=
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.1.37.port=
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.168.37.port=
+
+[Package|Standard Setup Package 1|Files Removed]
+
+[Package|Standard Setup Package 1|Files In Project]
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC Analyzer.exe=Yes
+C:\WINDOWS\system32\msvbvm60.dll=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\OLEAUT32.DLL=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\OLEPRO32.DLL=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\ASYCFILT.DLL=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\STDOLE2.TLB=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\COMCAT.DLL=Yes
+C:\WINDOWS\system32\MSCOMM32.OCX=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\cwui.ocx=Yes
+C:\WINDOWS\system32\COMDLG32.OCX=Yes
+C:\WINDOWS\system32\MSWINSCK.OCX=Yes
+C:\WINDOWS\system32\msstdfmt.dll=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\SETUP.EXE=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\SETUP1.EXE=Yes
+C:\WINDOWS\system32\VB6STKIT.DLL=Yes
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\ST6UNST.EXE=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC.port=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_COM4.port=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.1.37.port=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.168.37.port=Yes
+
+[Package|Standard Setup Package 1|Configure Registry Files]
+Applicable=No
+
+[Package|Standard Setup Package 1|Configure Remote Servers]
+Applicable=No
+
+[Package|Standard Setup Package 1|Install Locations]
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC Analyzer.exe=$(AppPath)
+C:\WINDOWS\system32\msvbvm60.dll=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\OLEAUT32.DLL=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\OLEPRO32.DLL=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\ASYCFILT.DLL=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\STDOLE2.TLB=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\Redist\COMCAT.DLL=$(WinSysPathSysFile)
+C:\WINDOWS\system32\MSCOMM32.OCX=$(WinSysPath)
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\cwui.ocx=$(WinSysPath)
+C:\WINDOWS\system32\COMDLG32.OCX=$(WinSysPath)
+C:\WINDOWS\system32\MSWINSCK.OCX=$(WinSysPath)
+C:\WINDOWS\system32\msstdfmt.dll=$(WinSysPath)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\SETUP.EXE=$(AppPath)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\SETUP1.EXE=$(WinPath)
+C:\WINDOWS\system32\VB6STKIT.DLL=$(WinSysPathSysFile)
+C:\Program Files\Microsoft Visual Studio\VB98\Wizards\PDWizard\ST6UNST.EXE=$(WinPath)
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC.port=$(AppPath)
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_COM4.port=$(AppPath)
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.1.37.port=$(AppPath)
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.168.37.port=$(AppPath)
+
+[Package|Standard Setup Package 1|Configure Shared Files]
+Applicable=Yes
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC Analyzer.exe=No
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC.port=No
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_COM4.port=No
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.1.37.port=No
+\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\TMC_Telnet_192.168.168.37.port=No
+
+[Package|Standard Setup Package 1|Distribution]
+Type=single
+Size=
+Title=DC-2020 Analyzer
+
+[Package|Standard Setup Package 1|Package]
+PackageFolder=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\Package
+ProjectFolder=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6
+ServerSideCab=
+File1=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\Package\setup.exe
+File2=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\Package\Setup.Lst
+File3=\\tsclient\C\In_Out\Software\Analyzer_DC-2020_VB6\Package\TMC Analyzer.CAB
+Handler1=PDWizard.FolderDplySubWiz
+Handler2=PDWizard.WebPostDplySubWiz
+
+[Package|Standard Setup Package 1|IconGroups]
+Group0=TMC
+PrivateGroup0=0
+Parent0=$(Programs)
+
+[Package|Standard Setup Package 1|TMC]
+Icon1="TMC Analyzer.exe"
+Title1=DC-2020 Analyzer
+StartIn1=$(AppPath)
+Key1=Icon3
