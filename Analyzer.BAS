@@ -3,6 +3,7 @@ Option Explicit
 Public Buffer As String 'SIZE IS LIMITED BY FrmTerminal.Timer1_Timer -
 'it checks and limits size: If Len(Buffer) > 32000 Then Buffer = Mid(Buffer, 32000) 'cut the beginning of buffer if it gets too long
 
+Public TelnetBuf As String 'Telnet buffer
 Public response As String
 Public cmd_sent As Boolean  'need this to send only one command like "ltf>x"
 Public p_cmd_as_PN As Boolean  'p command responds as version = true, actual pulse = false
@@ -35,8 +36,6 @@ Public strParity As String * 1
 Public strBitnum As String * 1
 Public strBitstop As String
 Public Port_chosen As Boolean
-Public FW_supports_menu_preffix As Boolean
-Public HasFloorFF As Boolean    'IK20251029 added expansion for floor FF
 
 'Any non-zero value is considered as true. In VB 6,
 'True has a numeric value of -1. False has a numeric value of 0.
@@ -82,31 +81,29 @@ Public Const Axis_TF_Num As Integer = 5
 Public Const Prediction_TF_Num As Integer = 6
 Public Const Lower_Lim_TF_Num As Integer = 7
 Public Const Upper_Lim_TF_Num As Integer = 8
-Public Const Coherence_TF_Num As Integer = 9
-Public Const PrevCoherence_TF_Num As Integer = 10
 
-Public ChName(256) As String
 'filter frame variables
 Public Const LOOP_FREQUENCY As Double = 5000  'for ElectroDamp
-'Public Const ONE_OVER_FREQUENCY As Double = 1 / LOOP_FREQUENCY
+'Public Const ONE_OVER_FREQUENCY As Single = 1 / LOOP_FREQUENCY
 Public PI_x2_OVER_FREQUENCY As Double ' = PI * 2 / LOOP_FREQUENCY
 
-'Public FBgain(16) As Double         'feedback axes gains for simulation
+'Public FBgain(16) As Single         'feedback axes gains for simulation
 Public FilterAxis As Long           'filter axis to change parameters
 Public FilterNumberInChain As Long  'filter number in the axis to change parameters
 Public FilterParamNumber As Long    '0 to 10, filter user parameter number 0-5, 0(Filter Type, integer), 1-5 params, floats,6-10 filter coefficients
 Public FilterTypeNumber As Long     'filter number in the axis to change parameters
-Public TestGain As Double
-Public TestFrequency As Double
-Public TestPulsePosSlope As Double
-Public TestPulseNegSlope As Double
+Public TestGain As Single
+Public TestFrequency As Single
+Public TestPulsePosSlope As Single
+Public TestPulseNegSlope As Single
 Public LTFtestOutputName As String
 Public LTFtestInputName As String
 Public LTFadvanced As Boolean
 Public LTFtest2ndInputName As String
 Public SecondInputSelection As Boolean
+Public DeflationOffset_mA(4) As Single
 Public BufferLEN As Long
-Public Locale_tmp_number As Double
+Public Locale_tmp_number As Single
 Public LastStringSent As String
 Public LastStringReceived As String
 Public SystemFWversion As String
@@ -116,16 +113,14 @@ Public SystemName  As String 'gets value from vers string
 Public PhaseReversed As Boolean '=true if 180 added, =false if direct (default)
 Public Const TEST_LTF_ARRAY_LENGTH As Long = 200
     '*********************************************************
-Public Reference_Freq_data(TEST_LTF_ARRAY_LENGTH) As Double
-Public OneFilter_Mag(TEST_LTF_ARRAY_LENGTH) As Double ' data arrays
-Public OneFilter_Phase(TEST_LTF_ARRAY_LENGTH) As Double
-Public Freq_points(TEST_LTF_ARRAY_LENGTH) As Double ' data arrays
-Public Axis_Mag(TEST_LTF_ARRAY_LENGTH) As Double
-Public Axis_Phase(TEST_LTF_ARRAY_LENGTH) As Double
+Public Reference_Freq_data(TEST_LTF_ARRAY_LENGTH) As Single
+Public OneFilter_Mag(TEST_LTF_ARRAY_LENGTH) As Single ' data arrays
+Public OneFilter_Phase(TEST_LTF_ARRAY_LENGTH) As Single
+Public Freq_points(TEST_LTF_ARRAY_LENGTH) As Single ' data arrays
+Public Axis_Mag(TEST_LTF_ARRAY_LENGTH) As Single
+Public Axis_Phase(TEST_LTF_ARRAY_LENGTH) As Single
 Public M3v_Cmd_Word As Long
 Public AlarmWord As Long
-Public DeflationOffset_mA(4) As Double
-Public PneumFilterChain As Boolean
 Public ProdTestStatus As Boolean
 Public self_test_word As Long 'is 32-bit Prod_Test_BITS
 Public ShowExpertControls As Boolean
@@ -135,6 +130,7 @@ Public InputChosen As Long
 Public Input2ndChosen As Long
 Public OutputChosen As Long
 Public DiagnosticAxis As Long 'X pos, Y pos, tZ pos, Z pos, tx pos, tY pos, X vel, Y vel, tZ vel, Z vel, tX vel, tY vel
+Public PneumFilterChain As Boolean
 
 Public Const CMD_LEN As Integer = 4
 Public Const Acknowledgment_token As String = ">~"     ' not basic (more than 2 bytes) command ends with ">~OK xxxxx" & vbCrLf or ">~ERR xxxxx" & vbCrLf line
@@ -150,7 +146,6 @@ Public Const MAX_FILTERS_IN_AXIS   As Long = 6
 Public Const FB_FILTERS_IN_AXIS As Long = MAX_FILTERS_IN_AXIS - 2 '0 to 4 in ElectroDamp, the last filter is used for stage FF adaptive algorithm
 Public Const FF_ADAPTIVE_FILT_NUM As Long = MAX_FILTERS_IN_AXIS - 1 '#5
 
-Public AirIsoPresent As Boolean
 'Public Const NUM_POS_FB_AXES As Long = 6
 'Public Const NUM_VEL_FB_AXES As Long = 6
 'Public Const NUM_FF_AXES As Long = 4
@@ -160,7 +155,6 @@ Dim gISIDE As Boolean
 Private Const OF_EXIST         As Long = &H4000
 Private Const OFS_MAXPATHNAME  As Long = 128
 Private Const HFILE_ERROR      As Long = -1
-
 
 Private Type OFSTRUCT
     cBytes As Byte
@@ -219,8 +213,6 @@ Const PID_P_gain As Long = FilterGain
 Const PID_I_gain As Long = freq_1
 Const PID_D_gain As Long = freq_2
 
-Const POSITIVE_NEAR_ZERO_FLOATING_NUMBER As Single = (0.000001)
-
 Enum filt_types
     GAIN_ONLY = 0
     LPF_1stOr = 1        ' STACIS (normalized)
@@ -254,27 +246,11 @@ End Enum
 
 Public Enum SysType
     UNKNOWN_system = 0
-    WIN450_system = 1
-    ECP2_system = 2
-    EXIGE_system = 3
-    LOTUS_system = 4
-    CDSAX_system = 5
-    EUCLID_system = 6
-    CONDOR_system = 7
+    STACIS_system = 1
+    EVERSTILL_system = 2
+    SEM_BASE_system = 3
+    STACISiX_system = 4
 End Enum
-
-' IK20250813 attempt to create User Defined type as either Single or Double
-' see comment at 'Set_float_iir()
-#Const UseDouble = True
-#If UseDouble Then
-    Public Type t_filt_var
-        Value As Double
-    End Type
-#Else
-    Public Type t_filt_var
-        Value As Single
-    End Type
-#End If
 
 Private Declare Function OpenFile Lib "kernel32" (ByVal lpFileName As String, _
                         lpReOpenBuff As OFSTRUCT, ByVal wStyle As Long) As Long
@@ -332,12 +308,6 @@ Private Declare Sub InitStringCallBackFuncPtr Lib "ElectroDampSim.dll" _
 
 Private Declare Sub InitCharCallBackFuncPtr Lib "ElectroDampSim.dll" _
         (ByVal lpfnMyFunc As Long)
-        
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" ( _
-    ByRef Destination As Any, _
-    ByRef Source As Any, _
-    ByVal Length As Long)
-
 
 Public Function IsIDE() As Boolean '
         IsIDE = False
@@ -423,10 +393,10 @@ End Function
 Public Function Send_DLL_cmd(cmd As String) As String
     Dim resp As String ' wchar_t wide char 16 bits
     If Is_DLL_available Then
-        resp = Space$(65520) ' was 5000; increasing up to max size does not help.... still about 5100 chars
+        resp = Space$(5000)
     '    Dim Cmd As String
     '    Cmd = TextCMD.Text
-        Call VB6controller(cmd, resp, 65520) '  was 100000; response is returned into Buffer by DLLhasCHAR_CallBackFunction VB6 has size limit 65526
+        Call VB6controller(cmd, resp, 5000) ' response is returned into Buffer by DLLhasString_CallBackFunction
     '    TextResp.Text = resp
     '    MsgBox resp, vbInformation, "VB got response"
     Else
@@ -441,15 +411,15 @@ Public Function Send_DLL_cmd(cmd As String) As String
 End Function
 
 Public Sub Send_CMD_toDLLwoWaitForResponse(cmd As String)
-    Call DLL_SendCMD(cmd) ' send command to DLL and exits without waiting for response
+    Call DLL_SendCMD(cmd)
 End Sub
 
 Public Function Read_DLL_whole_buffer() As String
     Dim rsp_len As Long
     Dim resp As String ' wchar_t wide char 16 bits
     If DLL_is_available Then
-        resp = Space$(65520) ' was 10000; increasing up to max size does not help.... still about 5100 chars
-        Call DLL_ReadBuf(resp, 65520) ' was 10000; increasing up to max size does not help.... still about 5100 chars
+        resp = Space$(10000)
+        Call DLL_ReadBuf(resp, 10000)
         '    TextResp.Text = resp
         '    MsgBox resp, vbInformation, "VB got response"
     Else
@@ -530,7 +500,7 @@ End Function
 Public Sub FFT(FR() As Double, FI() As Double, LnN As Long)
 
   'THE FAST FOURIER TRANSFORM
-  'copyright © 1997-1999 by California Technical Publishing
+  'copyright 1997-1999 by California Technical Publishing
   'published with  permission from Steven W Smith, www.dspguide.com
   'GUI by logix4u , www.logix4u.net
   'modified by logix4u, www.logix4.net
@@ -538,7 +508,7 @@ Public Sub FFT(FR() As Double, FI() As Double, LnN As Long)
   'FI( ) contain the real and imaginary parts of the input. Upon return,
   'FR( ) and FI( ) contain the DFT output. All signals run from 0 to N%-1.
 Dim ND2 As Long
-Dim i As Long, j As Long, k As Long, l As Long
+Dim i As Long, j As Long, k As Long, L As Long
 Dim le As Long, le2 As Long
 Dim ip As Long, NP_FFT As Long
 
@@ -571,9 +541,9 @@ Dim tr As Double, ti As Double, DivN As Double
   j = j + k
   Next i
 
-  For l = 1 To LnN 'Loop for each stage
+  For L = 1 To LnN 'Loop for each stage
 
-    le = 2 ^ l
+    le = 2 ^ L
     le2 = le / 2
     ur = 1
     ui = 0
@@ -595,7 +565,7 @@ Dim tr As Double, ti As Double, DivN As Double
       ui = ur * wi + ui * wr
       ur = ur1
       Next j
-    Next l  '{l - l›kke}
+    Next L  '{l - l>kke}
 
 End Sub
 
@@ -700,11 +670,7 @@ Sub Get_Serial_Input() 'read everything into Buffer
         Buffer = Buffer & frmSplash.SerialComm.Input
     End If
     If (ConnectionType = ConnTelnet) Then
-        If frmSplash.Winsock.State = sckConnected Then
-            Dim strData As String
-            frmSplash.Winsock.GetData strData, vbString
-            Buffer = Buffer & strData
-        End If
+        Buffer = Buffer & TelnetBuf
     End If
     If (ConnectionType = ConnSimDLL) Then
 '        Buffer = Buffer & Read_DLL_whole_buffer 'Buffer is updated it happens automatically - no need here
@@ -883,12 +849,12 @@ Function ReadPortSetup(Optional SkipDialog As Boolean = False) As Boolean 'DataF
 
     Line Input #1, temp_str '    "TMC PORT SETUP " FileName
     ' decode line
-    i = InStr(UCase(temp_str), "TMC PORT SETUP")
+    i = InStr(temp_str, "TMC PORT SETUP")
     If i <> 0 Then
 '        Print #1, "PORT COM"' Port
 '        Print #1, strPortSetting
-        Line Input #1, temp_str '    "PORT COM"; Port OR "TELNET IP: 192.168.1.37, port 2020"
-        i = InStrRev(UCase(temp_str), "M")
+        Line Input #1, temp_str '    "PORT COM"; Port OR "TELNET 192.168.1.37, port 2020"
+        i = InStrRev(temp_str, "M")
         If i <> 0 Then 'string PORT COM
             If (IsNumber(Mid(temp_str, i + 1))) Then  'port number
                 Port = Mid(temp_str, i + 1)
@@ -920,12 +886,12 @@ Function ReadPortSetup(Optional SkipDialog As Boolean = False) As Boolean 'DataF
             End If
 
             Line Input #1, temp_str 'TELNET PORT: 2020
-            i = InStrRev(UCase(temp_str), "RT:")
+            i = InStrRev(temp_str, "RT:")
             If i <> 0 Then 'string TELNET PORT:
                 If (IsNumeric(Mid(temp_str, i + 4))) Then
                     strPortSetting = LTrim(Mid(temp_str, i + 3)) 'telnet port
                     strTelnet_PORT = strPortSetting
-                    ConnectionType = ConnTelnet
+                    ConnectionType = False
                 End If
             Else
                 i = MsgBox("Settings Line '" & temp_str & "' is not recognized in the file" & vbCrLf & DataFileName, , "Wrong Port Settings file")
@@ -994,7 +960,7 @@ Sub SavePortSetup()
 End Sub
 
 Function Make180phaseShift(phaseIN As Double) As Double
-    Dim phaseOut As Double
+    Dim phaseOut As Single
     phaseOut = phaseIN + 180
     If phaseOut > 180 Then
         phaseOut = phaseOut - 360
@@ -1092,84 +1058,46 @@ End Function
 Public Sub set_float_iir(ByRef fp As float_iir)
     On Error Resume Next ' CAUTION !! it can miss divide by zero
 
-' IK20250813 it is POSSIBLE but difficult to use User Defined Type like t_filt_var
-' because it is actually a structure, and direct math is not possible, need access via
-'  structure_name DOT Value
-'    #Const UseDouble = True
-'
-'    #If UseDouble Then
-'        Public Type t_filt_var
-'            Value As Double
-'        End Type
-'    #Else
-'        Public Type t_filt_var
-'            Value As Single
-'        End Type
-'    #End If
-'    Public Function AddVars(a As t_filt_var, b As t_filt_var) As t_filt_var
-'        Dim result As t_filt_var
-'        result.Value = a.Value + b.Value
-'        AddVars = result
-'    End Function
-
-'===============================================================
-' IK20250813 I simply redefined local variables as Single to simulate TI FPU32
-'===============================================================
+    '' RUNS FROM FLASH ONLY AT STARTUP or FITER CHANGE, DOES NOT NEED ramfuncs
     '#define omega_1pole omega_1pole 'alias name: omega_Numenator
     '#define omega_2zero omega_2zero 'alias name: omega_DEnominator
     'Dim fp As float_iir
-    Dim h1 As Single
-    Dim h2 As Single 'Double h1, h2'
-    Dim t_gain As Single
-    Dim s_freq_gain_corr As Single 'Double t_gain, s_freq_gain_corr, cotan_of_half_omega_1'
-    Dim cotan_of_half_omega_1 As Single
-    Dim freq_1_correction As Single
-    Dim freq_2_correction As Single
-    Dim tiny_positive_f32_number As Single
-    Dim omega_1pole As Single
-    Dim omega_2zero As Single
-    Dim testVar As Single
-    Dim f1 As Single
-    Dim f2 As Single
-    Dim q1 As Single
-    Dim q2 As Single
-    f1 = fp.par(freq_1)
-    f2 = fp.par(freq_2)
-    q1 = fp.par(Q_f_1)
-    q2 = fp.par(Q_f_2)
-    tiny_positive_f32_number = POSITIVE_NEAR_ZERO_FLOATING_NUMBER
+    Dim h1 As Double, h2 As Double 'Double h1, h2'
+    Dim t_gain As Double, s_freq_gain_corr As Double 'Double t_gain, s_freq_gain_corr, cotan_of_half_omega_1'
+    Dim cotan_of_half_omega_1 As Double
+    Dim freq_1_correction As Double
+    Dim freq_2_correction As Double
+    Dim omega_1pole As Double
+    Dim omega_2zero As Double
+    Dim testVar As Double
 
     PI_x2_OVER_FREQUENCY = PI * 2 / LOOP_FREQUENCY
 
-    omega_1pole = PI_x2_OVER_FREQUENCY * f1 'par[1] is filter corner frequency
-    omega_2zero = PI_x2_OVER_FREQUENCY * f2 '
+    If fp.par(Q_f_1) = 0 Then fp.par(Q_f_1) = 0.5 ' prevent division by zero
+    If fp.par(Q_f_2) = 0 Then fp.par(Q_f_2) = 0.5 ' prevent division by zero
 
-    'If fp.par(Q_f_1) = 0 Then fp.par(Q_f_1) = 0.5 ' prevent division by zero
-    'If fp.par(Q_f_2) = 0 Then fp.par(Q_f_2) = 0.5 ' prevent division by zero
-    Call ensure_float_number_is_not_zero(q1, tiny_positive_f32_number)
-    Call ensure_float_number_is_not_zero(q2, tiny_positive_f32_number)
-
-    testVar = q1 * q1
+    testVar = (fp.par(Q_f_1)) * (fp.par(Q_f_1))
     'it is checked above! If testVar <> 0 Then ' denominator is not zero
-        freq_1_correction = 1 / Sqr(1 + 0.25 / (q1 * q1)) ' 'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
+        freq_1_correction = 1 / Sqr(1 + 0.25 / ((fp.par(Q_f_1)) * (fp.par(Q_f_1)))) ' 'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
     'Else
     '    freq_1_correction = 1 'when denominator is zero
     'End If
-    testVar = q2 * q2 ' IK20250814 fixed bug, was testVar = Q2 * Q1
+        testVar = (fp.par(Q_f_2)) * (fp.par(Q_f_1))
     'it is checked above! If testVar <> 0 Then ' denominator is not zero
         freq_2_correction = 1 / Sqr(1 + 0.25 / (testVar)) '
     'Else
     '    freq_2_correction = 1 'when denominator is zero
     'End If
 
+    omega_1pole = PI_x2_OVER_FREQUENCY * fp.par(freq_1) 'par(1) is filter corner frequency
+    omega_2zero = PI_x2_OVER_FREQUENCY * fp.par(freq_2) '
 
     If (omega_1pole > omega_2zero) Then 'choose bigger of two frequencies for gain correction
-        s_freq_gain_corr = (LOOP_FREQUENCY + f1) / LOOP_FREQUENCY '
+        s_freq_gain_corr = (LOOP_FREQUENCY + fp.par(freq_1)) / LOOP_FREQUENCY '
     Else
-        s_freq_gain_corr = (LOOP_FREQUENCY + f2) / LOOP_FREQUENCY '
+        s_freq_gain_corr = (LOOP_FREQUENCY + fp.par(freq_2)) / LOOP_FREQUENCY '
     End If
     h1 = Tan(omega_1pole / 2) '
-    Call ensure_float_number_is_not_zero(h1, tiny_positive_f32_number)
     cotan_of_half_omega_1 = 1 / h1 '
 
     t_gain = fp.par(FilterGain)    '
@@ -1185,18 +1113,14 @@ Public Sub set_float_iir(ByRef fp As float_iir)
      ' Break '
 ' ============== STACIS FILTERS: only 4 needed ============================================================================================
   Case LPF_1stOr:           'case 1: sharp drop at high freq, notch at Nyquist, phase = -90
-    testVar = 1# + cotan_of_half_omega_1  '//IK20250818 tan() and cotan() can be =-1 at 135 and 315 deg
-    Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-    h1 = 1# / testVar '
+    h1 = 1# / (1# + cotan_of_half_omega_1) '
     fp.b1 = CSng(t_gain * h1) '
     fp.b0 = fp.b1 '
     fp.a1 = CSng((1# - cotan_of_half_omega_1) * h1) '
      ' Break '
 
   Case HPF_1stOr:           'case 2: normalized
-    testVar = 1# + cotan_of_half_omega_1
-    Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-    h1 = 1# / testVar
+    h1 = 1# / (1# + cotan_of_half_omega_1) '
     fp.a1 = CSng((1# - cotan_of_half_omega_1) * h1) '
     fp.b1 = CSng(-cotan_of_half_omega_1 * h1 * t_gain) '
     fp.b0 = -fp.b1 '
@@ -1205,10 +1129,10 @@ Public Sub set_float_iir(ByRef fp As float_iir)
   Case LEADLAG_1stOr:      'case 3: normalized maximum unity gain at band pass frequency
 '  if (omega_1pole <= omega_2zero) t_gain = omega_1pole / omega_2zero * t_gain'
     fp.a1 = CSng((omega_2zero - 1)) '
-'  fp.a2 = 0  'set to 0 above "switch(fp.ftyp){}"
+'  fp.a2 = 0'set to 0 above "switch(fp.ftyp){}"
     fp.b0 = t_gain '1# '
     fp.b1 = CSng(omega_1pole - 1) * t_gain '
-'  fp.b2 = 0  'set to 0 above "switch(fp.ftyp){}"
+'  fp.b2 = 0'set to 0 above "switch(fp.ftyp){}"
      ' Break '
 
   Case LEADLAG_2ndOr_wPk: 'case 4: general form with Q factors (NOT normalized) LEAD or LAG DOES depend on F1,F2: if F1>F2 - it is "-\_LAG, HiFreq, LoFreq"' if F1<F2 - it is "_/-LEAD, LoFreq, HiFreq"'
@@ -1218,24 +1142,22 @@ Public Sub set_float_iir(ByRef fp As float_iir)
 '  omega_1pole *= freq_1_correction'  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
 '  omega_2zero *= freq_2_correction'  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
 
-' //IK20250818 checked at the beginning ensure_float_number_is_not_zero(&q2, tiny_positive_f32_number);
-    h2 = 1 - (omega_2zero / (2# * q2))     '
-    fp.a1 = CSng(-2# * h2 * Cos(omega_2zero))  '
+    h2 = 1 - (omega_2zero / (2 * fp.par(Q_f_2)))    '
+    fp.a1 = CSng(-2 * h2 * Cos(omega_2zero)) '
     fp.a2 = CSng(h2 * h2) '
 
-' // IK20250818 checked at the beginning                ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    h1 = 1 - (omega_1pole / (2 * q1))    '
+    h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
     fp.b0 = t_gain '1# '
-    fp.b1 = CSng(-2# * h1 * Cos(omega_1pole)) * t_gain  '
+    fp.b1 = CSng(-2 * h1 * Cos(omega_1pole)) * t_gain '
     fp.b2 = CSng(h1 * h1) * t_gain '
      ' Break '
   Case DIRECT_COEFF:  ' directly enter 2nd order coeffs (b0+b1*z^-1+b2*z^-2)/(1+a1*z^-1+a2*z^-2)
          fp.b0 = fp.par(FilterGain)
-         fp.b1 = f1
-         fp.b2 = f2
+         fp.b1 = fp.par(freq_1)
+         fp.b2 = fp.par(freq_2)
 
-         fp.a1 = -q1 'IK 20210301 reversed sign because it is reversed at the end of function
-         fp.a2 = -q2
+         fp.a1 = fp.par(Q_f_1)
+         fp.a2 = fp.par(Q_f_2)
 
          ' FilterGain  Q_f_1  Q_f_2 freq_1 freq_2
          ' break '
@@ -1265,33 +1187,33 @@ Public Sub set_float_iir(ByRef fp As float_iir)
 '  Does not depend on F1<F2 or F1>F2, the lowest of F1,F2 is low corner freq, the highest of F1,F2 - high corner freq
     h1 = t_gain '1# '
     If (omega_1pole <= omega_2zero) Then
-        fp.a1 = CSng(omega_1pole - 1#)  '
-        fp.b1 = CSng(omega_2zero - 1#)  '
+        fp.a1 = CSng(omega_1pole - 1) '
+        fp.b1 = CSng(omega_2zero - 1) '
 '        If (fp.ftyp = LAG_1stOrSemiNorm) Then h1 = t_gain * Sqr(omega_1pole / omega_2zero) '
     Else
-        fp.a1 = CSng(omega_2zero - 1#)  '
-        fp.b1 = CSng(omega_1pole - 1#)  '
+        fp.a1 = CSng(omega_2zero - 1) '
+        fp.b1 = CSng(omega_1pole - 1) '
 '        If (fp.ftyp = LAG_1stOrSemiNorm) Then h1 = t_gain * Sqr(omega_2zero / omega_1pole) '
     End If
     fp.b0 = CSng(h1) '
     fp.b1 = CSng(fp.b1 * h1) '
      ' Break '
   Case COMBINED_LAG1_LEAD1: '// combines LAG and LEAD 1st order into single 2nd order --\____/--;  --\__ determined by F1,Q1 (float frequency); __/-- determined by F2,Q2
-'               omega_1pole = PI_x2_OVER_FREQUENCY * f1; //par[1] is filter corner frequency
-'               omega_2zero = PI_x2_OVER_FREQUENCY * f2;
+'               omega_1pole = PI_x2_OVER_FREQUENCY * fp->par[freq_1]; //par[1] is filter corner frequency
+'               omega_2zero = PI_x2_OVER_FREQUENCY * fp->par[freq_2];
 
-        Dim omega_D_tmp As Single, a11 As Single, b11 As Single ';// temp a11, b11 for the LEG, b01 is gain ==1 by default
-        Dim omega_N_tmp As Single, a12 As Single, b12 As Single ';// temp a11, b11 for the LEG, b02 is gain ==1 by default
+        Dim omega_2zero_tmp As Single, a11 As Single, b11 As Single ';// temp a11, b11 for the LEG, b01 is gain ==1 by default
+        Dim omega_1pole_tmp As Single, a12 As Single, b12 As Single ';// temp a11, b11 for the LEG, b02 is gain ==1 by default
 
-        omega_D_tmp = PI_x2_OVER_FREQUENCY * q1
-        a11 = CSng(omega_1pole - 1#)  '                // normally, and here as well, comes from F1
-        b11 = CSng(omega_D_tmp - 1#)  '            // from Q1
+        omega_2zero_tmp = PI_x2_OVER_FREQUENCY * fp.par(Q_f_1)
+        a11 = CSng(omega_1pole - 1) '                // normally, and here as well, comes from F1
+        b11 = CSng(omega_2zero_tmp - 1) '            // from Q1
 
-'//alredy known         omega_2zero = PI_x2_OVER_FREQUENCY * f2;
+'//alredy known         omega_2zero = PI_x2_OVER_FREQUENCY * fp->par[freq_2];
 
-        omega_N_tmp = PI_x2_OVER_FREQUENCY * q2 '; // filter corner 2nd frequency __F2_/-Q2--
+        omega_1pole_tmp = PI_x2_OVER_FREQUENCY * fp.par(Q_f_2) '; // filter corner 2nd frequency __F2_/-Q2--
         b12 = CSng(omega_2zero - 1) ';               // normally, and here as well, comes from F2
-        a12 = CSng(omega_N_tmp - 1) ';   // now comes from Q2
+        a12 = CSng(omega_1pole_tmp - 1) ';   // now comes from Q2
 
         fp.b2 = CSng((b11 * b12) * t_gain)
         fp.b1 = CSng((b11 + b12) * t_gain)
@@ -1316,21 +1238,16 @@ Public Sub set_float_iir(ByRef fp As float_iir)
 
 
   Case LPF_2ndOr_wPk:   'case 7: par1 = F1 = corner freq, par2,4 not used, par3 = Q factor Q=0.5 - classic, Q=2, peak approximately 2 times over unity
-        ' IK20210425 calculations were wrong !
-        ' gain = (omega_1pole/2)^2    * 1/(4 *(Q_1]^2) +1) * (FilterGain) <<<< WAS
-        ' gain = (omega_1pole/2)^2    * (1/4 /(Q_1]^2) +1) * (FilterGain) <<<< should be
-        ' gain = 0.25*(omega_1pole)^2 * (0.25/(Q_1]^2) +1) * (FilterGain)
 
-    '   gain = (omega_1pole/4)^2 * (0.25/(Q_1)^2)+1) * (FilterGain)
-    'omega_1pole = omega_1pole * freq_1_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
-    h2 = omega_1pole * omega_1pole * 0.25 '       temp use (omega_1pole/2)^2
-    h1 = 0.25 / (q1 * q1) + 1 '   temp use (0.25/Q_1^2 + 1)
-    h2 = h2 * h1 * t_gain * freq_1_correction 'overall gain
+    '   gain = (omega_1pole/4)^2*(1/4/(Q_1)^2)+1)*(FilterGain)
+    omega_1pole = omega_1pole * freq_1_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
+    h2 = omega_1pole * omega_1pole * 0.25 '      'temp use
+    h1 = 4 * fp.par(Q_f_1) * fp.par(Q_f_1) '   'temp use
+    h2 = h2 * (1 / h1 + 1) * t_gain 'overall gain
 
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    h1 = 1 - (omega_1pole / (2 * q1)) '
+    h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1))) '
 
-    fp.a1 = CSng(-2# * h1 * Cos(omega_1pole))  '
+    fp.a1 = CSng(-2 * h1 * Cos(omega_1pole)) '
     fp.a2 = CSng(h1 * h1) '
     fp.b0 = CSng(h2)  '
     fp.b1 = CSng(2# * h2) '
@@ -1339,14 +1256,13 @@ Public Sub set_float_iir(ByRef fp As float_iir)
 
   Case HPF_2ndOr_wPk:   'case 8:
     omega_1pole = omega_1pole * freq_1_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    h1 = 1 - (omega_1pole / (2 * q1)) '
+    h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1))) '
 
     fp.a1 = CSng(-2 * h1 * Cos(omega_1pole)) '
     fp.a2 = CSng(h1 * h1) '
 
     fp.b0 = CSng(t_gain) '
-    fp.b1 = CSng(-2# * t_gain)  '
+    fp.b1 = CSng(-2# * t_gain) '
     fp.b2 = CSng(t_gain) '
      ' Break '
 
@@ -1355,30 +1271,25 @@ Public Sub set_float_iir(ByRef fp As float_iir)
     'reverse F1 and F2 to maintain LEAD shape
     omega_1pole = omega_1pole * freq_1_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
     omega_2zero = omega_2zero * freq_2_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
-
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q2, tiny_positive_f32_number);
-    Call ensure_float_number_is_not_zero(s_freq_gain_corr, tiny_positive_f32_number)
-
     If (omega_1pole > omega_2zero) Then ' gain_corr = s_freq_gain_corr * (omega_1pole/omega_2zero)^2
-        h1 = 1 - (omega_1pole / (2 * q1))    '
-        h2 = 1 - (omega_2zero / (2 * q2))    '
-        fp.a1 = CSng(-2# * h1 * Cos(omega_1pole))  '
+        h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
+        h2 = 1 - (omega_2zero / (2 * fp.par(Q_f_2)))    '
+        fp.a1 = CSng(-2 * h1 * Cos(omega_1pole)) '
         fp.a2 = CSng(h1 * h1) '
 
         t_gain = t_gain / s_freq_gain_corr '
         h1 = Cos(omega_2zero)    'temp use for b1 calculation
     Else 'omega_1pole <= omega_2zero
-        h1 = 1# - (omega_2zero / (2# * q2))      '
-        h2 = 1# - (omega_1pole / (2# * q1))      '
-        fp.a1 = CSng(-2# * h1 * Cos(omega_2zero))  '
+        h1 = 1 - (omega_2zero / (2 * fp.par(Q_f_2)))    '
+        h2 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
+        fp.a1 = CSng(-2 * h1 * Cos(omega_2zero)) '
         fp.a2 = CSng(h1 * h1) '
 
         t_gain = t_gain / s_freq_gain_corr '
         h1 = Cos(omega_1pole)    'temp use for b1 calculation
     End If
     fp.b0 = CSng(t_gain) '
-    fp.b1 = CSng(-2# * h2 * h1 * t_gain)  '
+    fp.b1 = CSng(-2 * h2 * h1 * t_gain) '
     fp.b2 = CSng(h2 * h2 * t_gain) '
 
      ' Break '
@@ -1389,30 +1300,26 @@ Public Sub set_float_iir(ByRef fp As float_iir)
     omega_1pole = omega_1pole * freq_1_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
     omega_2zero = omega_2zero * freq_2_correction '  'correction for 2nd order LPF, HPF, Lead, Lag to have 90 degree phase at any Q_1
 
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q2, tiny_positive_f32_number);
-    Call ensure_float_number_is_not_zero(omega_2zero, tiny_positive_f32_number)
     h1 = omega_1pole / omega_2zero '
     h1 = h1 * h1 '
-    h2 = 1 + 0.25 / (q2 * q2) '
-    h2 = (1 + 0.25 / (q1 * q1)) / h2 '
+    h2 = 1 + 0.25 / ((fp.par(Q_f_2)) * (fp.par(Q_f_2))) '
+    h2 = (1 + 0.25 / ((fp.par(Q_f_1)) * (fp.par(Q_f_1)))) / h2 '
     h1 = h1 * h2 ' h1 includes F2/F1, Q2 and Q1 gain correction
 
     'reverse F1 and F2 to maintain LEAD shape
     If (omega_1pole <= omega_2zero) Then ' gain_corr = s_freq_gain_corr * (omega_1pole/omega_2zero)^2
         t_gain = s_freq_gain_corr * t_gain * h1 '' h1 includes F2/F1, Q2 and Q1 gain correction
 
-        h1 = 1# - (omega_1pole / (2# * q1))      '
-        h2 = 1# - (omega_2zero / (2# * q2))      '
-        fp.a1 = CSng(-2# * h1 * Cos(omega_1pole))  '
+        h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
+        h2 = 1 - (omega_2zero / (2 * fp.par(Q_f_2)))    '
+        fp.a1 = CSng(-2 * h1 * Cos(omega_1pole)) '
         fp.a2 = CSng(h1 * h1) '
         h1 = Cos(omega_2zero)    'temp use for b1 calculation
     Else 'omega_1pole > omega_2zero
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&h1, tiny_positive_f32_number);
         t_gain = s_freq_gain_corr * t_gain / h1 '' h1 includes F2/F1, Q2 and Q1 gain correction
 
-        h1 = 1 - (omega_2zero / (2 * q2))    '
-        h2 = 1 - (omega_1pole / (2 * q1))    '
+        h1 = 1 - (omega_2zero / (2 * fp.par(Q_f_2)))    '
+        h2 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
         fp.a1 = CSng(-2 * h1 * Cos(omega_2zero)) '
         fp.a2 = CSng(h1 * h1) '
         h1 = Cos(omega_1pole)    'temp use for b1 calculation
@@ -1423,31 +1330,29 @@ Public Sub set_float_iir(ByRef fp As float_iir)
       ' Break '
 
   Case PEAK_on_FLAT: ' made from leadlag
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    h2 = 0.89 + 0.064 / q1 '' Experimental automatic second frequency calculation to have unity gain from both sides of peak
+    h2 = 0.89 + 0.064 / fp.par(Q_f_1) '' Experimental automatic second frequency calculation to have unity gain from both sides of peak
     omega_2zero = omega_1pole * h2 '
-    h1 = 1# - (omega_1pole / (2# * q1))     '
-    h2 = 1# - (omega_2zero / 2#)      '
-    fp.a1 = CSng(-2# * h1 * Cos(omega_1pole))  '
+    h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))   '
+    h2 = 1 - (omega_2zero / 2)    '
+    fp.a1 = CSng(-2 * h1 * Cos(omega_1pole)) '
     fp.a2 = CSng(h1 * h1) '
     t_gain = t_gain * s_freq_gain_corr '
     fp.b0 = CSng(t_gain) '
-    fp.b1 = CSng(-2# * h2 * Cos(omega_2zero) * t_gain)  '
+    fp.b1 = CSng(-2 * h2 * Cos(omega_2zero) * t_gain) '
     fp.b2 = CSng(h2 * h2 * t_gain) '
      ' Break '
 
   Case NOTCH: ' made from leadlag
 
-'  h1  = (q1 - 1)'' automatic second frequency calculation to have unity gain from both sides of notch
-'  h2  = 1 / (q1 + 1)'
+'  h1  = (fp.par(Q_f_1) - 1)'' automatic second frequency calculation to have unity gain from both sides of notch
+'  h2  = 1 / (fp.par(Q_f_1) + 1)'
 '  h2  = h2 * h2'
 '  omega_2zero = omega_1pole * (1 - h1 * h2)' = (1 - (Q - 1)/((Q + 1)^2))
 
-'    h2 = 0.89 + 0.064 / q1 '' Experimental automatic second frequency calculation to have unity gain from both sides of peak
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    h2 = 0.8208 + 0.1673 / q1 + 0.009105 * q1 + 0.00001825 * q1 * f1
+'    h2 = 0.89 + 0.064 / fp.par(Q_f_1) '' Experimental automatic second frequency calculation to have unity gain from both sides of peak
+    h2 = 0.8208 + 0.1673 / fp.par(Q_f_1) + 0.009105 * fp.par(Q_f_1) + 0.00001825 * fp.par(Q_f_1) * fp.par(freq_1)
     omega_2zero = omega_1pole * h2 '
-    h1 = 1 - (omega_1pole / (2 * q1))    '
+    h1 = 1 - (omega_1pole / (2 * fp.par(Q_f_1)))    '
     h2 = 1 - (omega_2zero / 2)    '
     fp.a1 = CSng(-2 * h2 * Cos(omega_2zero)) '
     fp.a2 = CSng(h2 * h2) '
@@ -1460,29 +1365,22 @@ Public Sub set_float_iir(ByRef fp As float_iir)
      ' Break '
 
   Case NOTCH_Sharp: 'Q regulates "width" of a notch
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-        testVar = 1# + cotan_of_half_omega_1 / q1 + cotan_of_half_omega_1 * cotan_of_half_omega_1
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h1 = 1# / testVar
+    h1 = 1# / (1# + cotan_of_half_omega_1 / fp.par(Q_f_1) + cotan_of_half_omega_1 * cotan_of_half_omega_1) '
     h2 = 2# * (1# - cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1  '
 
     fp.a1 = CSng(h2)  '
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-    fp.a2 = CSng((1# - cotan_of_half_omega_1 / q1 + cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1) '
+    fp.a2 = CSng((1# - cotan_of_half_omega_1 / fp.par(Q_f_1) + cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1) '
     fp.b0 = CSng((1# + cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1 * t_gain) '
-    fp.b1 = CSng(h2 * t_gain) ' IK 20210422 fix: added * t_gain; otherwise TF is correct only when filter gain == 1
+    fp.b1 = CSng(h2)  '
     fp.b2 = fp.b0 '
      ' Break '
 
   Case BPF: '"roof shape BPF" +20dB/dec-peak-20dB/dec' par1=peak freq, par3=Q1=peak mag
-'// IK20250818 checked at the beginning         ensure_float_number_is_not_zero(&q1, tiny_positive_f32_number);
-        testVar = 1# + cotan_of_half_omega_1 / q1 + cotan_of_half_omega_1 * cotan_of_half_omega_1
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h1 = 1# / testVar
-    h2 = t_gain * cotan_of_half_omega_1 * h1 / q1 '= (fp.par(FilterGain)*cotan_of_half_omega_1) / q1 * h1'
+    h1 = 1# / (1# + cotan_of_half_omega_1 / fp.par(Q_f_1) + cotan_of_half_omega_1 * cotan_of_half_omega_1) '
+    h2 = t_gain * cotan_of_half_omega_1 * h1 / fp.par(Q_f_1) '= (fp.par(FilterGain)*cotan_of_half_omega_1) / fp.par(Q_f_1) * h1'
 
     fp.a1 = CSng(2# * (1# - cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1) '
-    fp.a2 = CSng((1# - cotan_of_half_omega_1 / q1 + cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1) '
+    fp.a2 = CSng((1# - cotan_of_half_omega_1 / fp.par(Q_f_1) + cotan_of_half_omega_1 * cotan_of_half_omega_1) * h1) '
     fp.b0 = CSng(h2) '
     fp.b1 = 0# '
     fp.b2 = CSng(-h2) '
@@ -1492,7 +1390,7 @@ Public Sub set_float_iir(ByRef fp As float_iir)
     h1 = fp.par(PID_I_gain) * 1 / LOOP_FREQUENCY '      ' Integral
     h2 = fp.par(PID_D_gain) * LOOP_FREQUENCY / 1000 '   ' differential, /1000 because D gain is too big, should be in the range 0.001 then mag bend up happens at 100 Hz
     'par(3) is filter Q, here used as frequency of leak
-    fp.a1 = PI_x2_OVER_FREQUENCY * q1 - 1# 'slightly more, then -1.0f - "leaky" integral - ALLOWS GRADUALLY PURGE delay buffers
+    fp.a1 = PI_x2_OVER_FREQUENCY * fp.par(Q_f_1) - 1# 'slightly more, then -1.0f - "leaky" integral - ALLOWS GRADUALLY PURGE delay buffers
 ' experimentally found 0.9999 cannot efficiently remove offset at low gain if OP is way too low,
 ' but too much 0.99998 can overflow filter internal delay buffers and flip over at start, especially if input pressure only 10 psi above max iso pressure.
 'IT DEPENDS ON SAMPLE FREQUENCY -same a1, higher freq gives faster purge!!!
@@ -1516,37 +1414,27 @@ Public Sub set_float_iir(ByRef fp As float_iir)
 '     ' Break '
 
   Case VELOCITY:
-    h1 = Tan(omega_2zero / 2#)  'use as temporary to calculate h2
-        testVar = 1# + h1
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h2 = (1# - h1) / testVar                       ' = (1 - tan(PI*f2/fs) / (1 + tan(PI*f2/fs) approx = exp(-f2* PI_x2_OVER_FREQUENCY), better than 1% when fs/f0 > 63
+    h1 = Tan(omega_2zero / 2) 'use as temporary to calculate h2
+    h2 = (1 - h1) / (1 + h1) '         ' = (1 - tan(PI*f2/fs) / (1 + tan(PI*f2/fs) approx = exp(-f2* PI_x2_OVER_FREQUENCY), better than 1% when fs/f0 > 63
 ' Note: (1 - tan(x)) / (1 + tan(x)) = ((cotan(x) - 1) /  ((cotan(x) + 1)
-        testVar = cotan_of_half_omega_1 + 1#
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h1 = (cotan_of_half_omega_1 - 1#) / testVar  ' = (1 - tan(PI*f1/fs) / (1 + tan(PI*f1/fs)~= exp(-f1* PI_x2_OVER_FREQUENCY)
+    h1 = (cotan_of_half_omega_1 - 1) / (cotan_of_half_omega_1 + 1) ' = (1 - tan(PI*f1/fs) / (1 + tan(PI*f1/fs)~= exp(-f1* PI_x2_OVER_FREQUENCY)
     fp.a1 = CSng(-(h1 + h2)) '
     fp.a2 = CSng(h1 * h2) '
 
     If (omega_1pole > omega_2zero) Then
-        Call ensure_float_number_is_not_zero(f2, tiny_positive_f32_number)
-        t_gain = t_gain * LOOP_FREQUENCY / f2 * 0.08 ' when F2 > F1
+        t_gain = t_gain * LOOP_FREQUENCY / (fp.par(freq_2)) * 0.08 ' when F2 > F1
     Else
-        Call ensure_float_number_is_not_zero(f1, tiny_positive_f32_number)
-        t_gain = t_gain * LOOP_FREQUENCY / f1 * 0.08 ' when F2 < F1
+        t_gain = t_gain * LOOP_FREQUENCY / (fp.par(freq_1)) * 0.08 ' when F2 < F1
     End If
-    fp.b0 = CSng((1# + (fp.a1) + (fp.a2)) * t_gain)  'gain correction '-!- PHASE CORRECTED 09-25-09
+    fp.b0 = CSng((1 + (fp.a1) + (fp.a2)) * t_gain) 'gain correction '-!- PHASE CORRECTED 09-25-09
     fp.b2 = -(fp.b0) '
      ' Break '
 
   Case Position:
     h1 = Tan(omega_2zero / 2) 'use as temporary to calculate h2
-        testVar = 1# + h1
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h2 = (1# - h1) / testVar                       ' = (1 - tan(PI*f2/fs) / (1 + tan(PI*f2/fs) approx = exp(-f2* PI_x2_OVER_FREQUENCY), better than 1% when fs/f0 > 63
+    h2 = (1 - h1) / (1 + h1) '         ' = (1 - tan(PI*f2/fs) / (1 + tan(PI*f2/fs) approx = exp(-f2* PI_x2_OVER_FREQUENCY), better than 1% when fs/f0 > 63
 ' Note: (1 - tan(x)) / (1 + tan(x)) = ((cotan(x) - 1) /  ((cotan(x) + 1)
-        testVar = cotan_of_half_omega_1 + 1#
-        Call ensure_float_number_is_not_zero(testVar, tiny_positive_f32_number)
-        h1 = (cotan_of_half_omega_1 - 1#) / testVar   '= (1 - tan(PI*f1/fs) / (1 + tan(PI*f1/fs)~= exp(-f1* PI_x2_OVER_FREQUENCY)
+    h1 = (cotan_of_half_omega_1 - 1) / (cotan_of_half_omega_1 + 1) ' = (1 - tan(PI*f1/fs) / (1 + tan(PI*f1/fs)~= exp(-f1* PI_x2_OVER_FREQUENCY)
     fp.a1 = CSng(-(h1 + h2)) '
     fp.a2 = CSng(h1 * h2) '
     fp.b0 = CSng(0.5 * (1 + fp.a1 + fp.a2) * t_gain) '        'fp.b0= -(1.0 + fp.a2 + fp.a1)/2''-!- PHASE CORRECTED 09-25-09
@@ -1560,21 +1448,6 @@ End Select
 ''Reverse a1, a2 to use only ADD (summing) and do not use SUB (no subtraction)
     fp.a1 = -fp.a1 '
     fp.a2 = -fp.a2 '
-End Sub
-
-' 20250806 Simon Li
-' if incoming floating number is close to zero, this function will change input floating number to
-' a very small number to avoid divide by zero problem
-' near_zero_positive_float_number is used to allow using different small positive floating number
-Sub ensure_float_number_is_not_zero(ByRef var_ptr As Single, near_zero_positive_float_number As Single)
-
-    If ((var_ptr >= 0#) And (var_ptr < near_zero_positive_float_number)) Then
-        var_ptr = near_zero_positive_float_number
-    Else
-        If ((var_ptr < 0#) And (var_ptr > -near_zero_positive_float_number)) Then
-            var_ptr = -near_zero_positive_float_number
-        End If
-    End If
 End Sub
 
 Function ExtendedHEX(int_in As Long) As String
@@ -1594,95 +1467,99 @@ Function ExtendedHEX(int_in As Long) As String
     ExtendedHEX = ConvertedCHAR
 End Function
 
-Public Function IsNumber(ByVal Expression As String) As Boolean
-    'ChatGPT & IK20251112
-    ' Locale- and format-safe numeric validator for VB6
-    ' Supports decimal, scientific, and hexadecimal (&Hxxxx) forms.
-    ' Returns True if Expression can be converted safely to a number.
-
+Public Function IsNumber(ByRef Expression As String) As Boolean
+' ByRef means - it passes the address, thus Expression can be changed in this function
+    On Error GoTo NotNumber
     Dim Negative As Boolean
     Dim Exponent As Boolean
-    Dim NumberFound As Boolean
+    Dim Number As Boolean
     Dim Period As Boolean
     Dim Positive As Boolean
     Dim Hexadecimal As Boolean
-    Dim ch As String
-    Dim i As Long
+    Dim char As String
+    Dim X As Long
+'    Dim TryVar As Double
+'    TryVar = CDbl(Expression) ' this ignores comma in the numbers like 680.04,33 the result is 680.0433
+'    TryVar = Val(Expression)  ' this converts up to comma in the numbers like 680.04,33 the result is 680.04
 
-    On Error GoTo NotNumber
+    Hexadecimal = False
     IsNumber = False
-    Expression = Trim$(Expression)
-    If Len(Expression) = 0 Then Exit Function
 
-    ' Check for hex form first
-    If UCase$(Left$(Expression, 2)) = "&H" Then
-        ' Must be valid hex digits after &H
-        For i = 3 To Len(Expression)
-            ch = Mid$(Expression, i, 1)
-            Select Case ch
-                Case "0" To "9", "A" To "F", "a" To "f"
-                    ' ok
-                Case Else
-                    Exit Function
-            End Select
-        Next i
-        IsNumber = True
-        Exit Function
-    End If
+    For X = 1 To Len(Expression)
+        char = Mid$(Expression, X, 1&)
+        Select Case char
+        Case "&"
+            Hexadecimal = True
+        Case "H"
+            If (Hexadecimal = False) Then Exit Function
 
-    ' Regular decimal or exponential form
-    For i = 1 To Len(Expression)
-        ch = Mid$(Expression, i, 1)
-        Select Case ch
-            Case "0" To "9"
-                NumberFound = True
-
-            Case "."
-                If Period Then Exit Function
-                Period = True
-
-            Case "E", "e"
-                If Exponent Or Not NumberFound Then Exit Function
+        Case "E", "e"
+           If Not Number Then Exit Function ' catch second 'e' or 'E'
+           If Exponent Then Exit Function
+           If (Hexadecimal = False) Then ' it must be exponent
                 Exponent = True
-                NumberFound = False
-                Period = False
+                Number = False
                 Negative = False
+                Period = False
                 Positive = False
+           Else 'Hexadecimal = True
+                Number = True
+           End If
 
-            Case "+"
-                If i > 1 And Not Exponent Then Exit Function
-                If Positive Then Exit Function
-                Positive = True
+        Case "A" To "F"
+           If (Hexadecimal = False) Then Exit Function
+           Number = True
 
-            Case "-"
-                If i > 1 And Not Exponent Then Exit Function
-                If Negative Then Exit Function
-                Negative = True
+        Case "a" To "f"
+           If (Hexadecimal = False) Then Exit Function
+           Number = True
 
-            Case " ", vbTab
-                ' spaces only allowed before or after the number
-                If NumberFound Then Exit Function
+        Case "0" To "9"
+            Number = True
 
-            Case "," ' if it is in the last position after some numbers, Val will convert it
-                If NumberFound Then
-                    IsNumber = NumberFound
-                    Exit Function ' catch separator inside string
+        Case "-"
+        If Negative = False Then
+            Negative = True
+        Else 'Negative = True =====> second '-'
+            If Not Exponent Then Exit Function ' catch third non valid '-' if in exponent
+            If Period Or Number Or Negative Then Exit Function ' catch second minus
+        End If
+
+        Case "."
+            If Period Then Exit Function ' catch second '.'
+            Period = True
+
+        Case " ", vbTab, vbVerticalTab, vbCr, vbLf, vbFormFeed
+            If Period Or Number Or Negative Then ' if it is in the last position after some numbers, Val will convert it
+                If Number Then ' number was already detected
+                    IsNumber = Number ' so Val can decode up to this separator
                 End If
-            Case Else
-                Exit Function
+                Exit Function ' catch separator inside string
+            End If
+
+        Case "+"
+        If (Positive = False) Then
+            Positive = True
+        Else 'Positive = True =====> second '+'
+           If Not Exponent Then Exit Function ' catch third non valid '+' if in exponent
+           If Number Or Negative Or Positive Then Exit Function ' catch second '+'
+           Positive = True
+        End If
+
+        Case "," ' if it is in the last position after some numbers, Val will convert it
+            If Number Then
+                IsNumber = Number
+                Exit Function ' catch separator inside string
+            End If
+        Case Else
+            Exit Function
         End Select
-    Next i
-
-    ' Valid only if number portion exists and exponent not left incomplete
-    If Not NumberFound Then Exit Function
-
-    IsNumber = True
+    Next X
+    IsNumber = Number
     Exit Function
-
 NotNumber:
     IsNumber = False
 End Function
-
 
 'Function set_get_fpar(message As String) As String
 ''fpar&$#? returns "fpar&$#=GGG.gg" scientific format displayed; fpar&$#=ggg.gg sets filter parameter
@@ -1723,7 +1600,7 @@ End Function
 ''"gain#$=GGG.GGG" Set/get Feed Back Loop Gain.
 ''Parameter "#": 0...3, gain for the: 0=Axes, 1=Test_gains, 2=Test_phases, 3=Pressure.
 ''Parameter "$": index of axis : position Xp=0,Yp=1,tZp=2,Zp=3,tXp=4,tYp=5; velocity Xv=6,Yv=7,tZv=8,Zv=9,tXv=A,tYv=B; damping Zd=C,tXd=D,tYd=E
-''Value "ggg.ggg"= feedback gain can be regular or scientific notation "±m.mmE±pp"; range: ±100.0
+''Value "ggg.ggg"= feedback gain can be regular or scientific notation "+/-m.mmE+/-pp"; range: +/-100.0
 ''Get gain "gain$#?": returns ->"gain@#=ggg.gg
 'Dim axis As Integer
 'Dim index1 As Integer
@@ -1782,135 +1659,3 @@ Function IsWindows64() As Boolean
         IsWindows64 = False
     End If
 End Function
-
- ' DO NOT USE frmMonitoring.Name - this will load the form to get its name. instead, use string im quotas "frmMonitoring"
- Public Function IsFormLoaded(FormName As String) As Boolean
-    Dim frm As Form
-    For Each frm In Forms
-        If frm.Name = FormName Then 'The form is loaded
-            IsFormLoaded = True
-            Exit Function
-        End If
-    Next frm
-    IsFormLoaded = False
-End Function
-
-Public Function FORMAT_G(ByVal Value As Single, Optional ByVal UseLocale As Boolean = True) As String
-    '' ChatGPT & IK20251112
-    ' Emulate C printf("%.9g") for 32-bit float
-    ' Locality-aware: decimal separator follows system settings when UseLocale=True
-
-    Const SIGDIGITS As Integer = 9
-    Dim AbsVal As Double
-    Dim Exp As Integer
-    Dim SciStr As String
-    Dim FixedStr As String
-    Dim Fmt As String
-    Dim dScale As Double
-    Dim DecimalSep As String
-
-    On Error Resume Next
-    If IsNull(Value) Or IsEmpty(Value) Then FORMAT_G = "": Exit Function
-    If Value = 0! Then FORMAT_G = "0": Exit Function
-    On Error GoTo 0
-
-    ' Detect system decimal separator
-    DecimalSep = Mid$(Format$(0.1, "0.0"), 2, 1)
-
-    AbsVal = Abs(CDbl(Value))
-    Exp = Int(Log(AbsVal) / Log(10#))
-
-    ' Round to 9 significant digits
-    dScale = 10# ^ (SIGDIGITS - Exp - 1)
-    Value = CSng(Round(Value * dScale) / dScale)
-
-    ' Build formats
-    Fmt = "0." & String$(SIGDIGITS - 1, "#")
-    FixedStr = Format$(Value, Fmt)
-    SciStr = Format$(Value, Fmt & "E+00")
-
-    ' Choose notation
-    If Exp < -4 Or Exp >= SIGDIGITS Then
-        FORMAT_G = SciStr
-    Else
-        FORMAT_G = FixedStr
-    End If
-
-    ' Trim trailing zeros / point
-    Do While Right$(FORMAT_G, 1) = "0"
-        FORMAT_G = Left$(FORMAT_G, Len(FORMAT_G) - 1)
-    Loop
-    If Right$(FORMAT_G, 1) = "." Then
-        FORMAT_G = Left$(FORMAT_G, Len(FORMAT_G) - 1)
-    End If
-
-    ' Replace decimal point if locale uses comma
-    If UseLocale And DecimalSep <> "." Then
-        FORMAT_G = Replace(FORMAT_G, ".", DecimalSep)
-    End If
-End Function
-
-'Note: BitsToSingle() is not a numeric conversion — it directly reinterprets the bit pattern (identical to a C-style union or type pun).
-'For example:
-'BitsToSingle(&H3F800000) = 1#
-'BitsToSingle(&HC0000000) = -2#
-Public Function BitsToSingle(ByVal l As Long) As Single
-    ' Reinterpret a 32-bit integer value as IEEE-754 Single
-    CopyMemory BitsToSingle, l, 4&
-End Function
-
-Public Function SingleToHex(ByVal v As Single) As String
-    Dim l As Long
-    CopyMemory l, v, 4&
-    SingleToHex = "&H" & Right$("00000000" & Hex$(l), 8)
-End Function
-
-' --- Main normalization function ---
-' ChatGPT & IK20251112
-' This function developer-friendly and DSP-debugger-ready — while remaining totally safe for normal users.
-' They’ll never know the hex path exists unless they paste one in.
-Public Function NormalizeFloatStringEx(ByVal s As String, ByRef IsConverted As Boolean) As String
-    Dim DecimalSep As String
-    Dim ThousandSep As String
-    Dim Result As String
-    Dim vSingle As Single
-    
-    IsConverted = False
-    Result = Trim$(s)
-    
-    ' Get system decimal and thousand separators
-    DecimalSep = Mid$(Format$(0.1, "0.0"), 2, 1)
-    ThousandSep = Mid$(Format$(1000, "#,###"), 2, 1)
-    
-    ' --- 1. Hexadecimal 32-bit float handling ---
-    If UCase$(Left$(Result, 2)) = "&H" Then
-        Dim hexVal As Long
-        On Error Resume Next
-        hexVal = CLng(Result)  ' convert hex literal to Long
-        If Err.Number = 0 Then
-            vSingle = BitsToSingle(hexVal)
-            NormalizeFloatStringEx = FORMAT_G(vSingle, False)  ' decimal string
-            IsConverted = True
-        Else
-            NormalizeFloatStringEx = ""
-        End If
-        Err.Clear
-        Exit Function
-    End If
-    
-    ' --- 2. Remove thousand separators ---
-    If ThousandSep <> "" Then Result = Replace(Result, ThousandSep, "")
-    
-    ' --- 3. Replace locale decimal separator with dot ---
-    If DecimalSep <> "." Then Result = Replace(Result, DecimalSep, ".")
-    
-    ' --- 4. Validate numeric input ---
-    If IsNumber(Result) Then
-        IsConverted = True
-        NormalizeFloatStringEx = Result
-    Else
-        IsConverted = False
-        NormalizeFloatStringEx = ""
-    End If
-End Function
-
